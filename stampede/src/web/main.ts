@@ -144,6 +144,18 @@ function spawn(t: SpawnKind): void {
   if (t === "hit") parts.push({ p: "look", t: -0.5, d: 0.6, o: (Math.random() - 0.5) * 10 });
 }
 function geo() {
+  // Narrow screens stack the diagram vertically: clients → app, then cache and DB side by side.
+  if (W < 600) {
+    const bw = Math.min(176, (W - 24) / 2);
+    const bh = 84;
+    const pts: Record<Node, { x: number; y: number }> = {
+      c: { x: W / 2, y: bh / 2 + 6 },
+      a: { x: W / 2, y: H * 0.36 },
+      k: { x: bw / 2 + 6, y: H * 0.66 },
+      d: { x: W - bw / 2 - 6, y: H * 0.62 },
+    };
+    return { bw, bh, ...pts };
+  }
   const bw = Math.max(96, Math.min(176, W * 0.2));
   const bh = Math.max(80, Math.min(108, H * 0.25));
   const pts: Record<Node, { x: number; y: number }> = {
@@ -289,10 +301,10 @@ function drawDg(dt: number): void {
   cx.textBaseline = "top";
   cx.textAlign = "left";
   cx.fillText(`queue ${fmt(Q)}${Q > qmax ? " ▸" : ""}`, qx, qy + 16);
-  cx.textAlign = "right";
-  cx.fillText("│ = μ·T", qx + qw, qy + 16);
-  cx.textAlign = "left";
   cx.fillText(`wait  ${ms(m.waitMs)}`, qx, qy + 34);
+  cx.textAlign = "right";
+  cx.fillText("│ = μ·T", qx + qw, qy + 34);
+  cx.textAlign = "left";
 }
 
 // ---- charts ----
