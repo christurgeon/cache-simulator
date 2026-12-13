@@ -346,6 +346,7 @@ function chart(id: string, series: Series[], o: { max?: number; f: (v: number) =
   }
   const x = c.getContext("2d")!;
   x.setTransform(d, 0, 0, d, 0, 0);
+  x.clearRect(0, 0, w, h);
   const L = 54, R = 8, T = 8, B = 22, pw = w - L - R, ph = h - T - B, n = 240;
   const mx = o.max ?? Math.max(1, ...series.flatMap((s) => s.v)) * 1.1;
   x.font = '500 11px "Geist Mono",ui-monospace,monospace';
@@ -362,9 +363,11 @@ function chart(id: string, series: Series[], o: { max?: number; f: (v: number) =
     x.stroke();
     x.fillText(o.f((mx * i) / 2), L - 8, y);
   }
-  x.textAlign = "center";
   x.textBaseline = "top";
-  ["−60 s", "−30 s", "now"].forEach((s, i) => x.fillText(s, L + (pw * i) / 2, T + ph + 7));
+  ["−60 s", "−30 s", "now"].forEach((s, i) => {
+    x.textAlign = i === 0 ? "left" : i === 2 ? "right" : "center";
+    x.fillText(s, L + (pw * i) / 2, T + ph + 7);
+  });
   for (const s of series) {
     const off = n - s.v.length;
     const pts = s.v.map((v, i) => [L + (pw * (i + off)) / (n - 1), T + ph - ph * Math.min(1, Math.max(0, v / mx))] as const);
@@ -403,7 +406,7 @@ function drawCharts(): void {
     ],
     { max: 100, f: (v) => fmt(v) + "%" },
   );
-  const wm = Math.max(T * 2, Math.min(T * 10, Math.max(0, ...h.map((e) => e.queueWaitMs)) * 1.1));
+  const wm = Math.max(T * 2, Math.max(0, ...h.map((e) => e.queueWaitMs)) * 1.1);
   chart("#c3", [{ v: h.map(() => T), c: C.red, dash: [4, 4], w: 1 }, { v: h.map((e) => e.queueWaitMs), c: C.ink, fill: true }], { max: wm, f: ms });
 }
 

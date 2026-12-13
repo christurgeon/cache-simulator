@@ -9,21 +9,28 @@ Two simulations of how caches behave: one for what to evict, one for what happen
 
 ## stampede: the load-bearing cache
 
-**[Open the interactive version →](https://christurgeon.github.io/cache-simulator/)**
-
 The database can serve a fifth of read traffic and the cache serves the rest. Flush the cache, or slow the database down for five seconds, and the system can get stuck in a *metastable failure*. The DB queue grows past `μ·T`, every answer arrives after its caller has timed out, late answers never refill the cache, and the overload outlives whatever triggered it.
 
 The page is a discrete-event simulation: Poisson arrivals, Zipf(1.0) reads over 10,000 keys, 16 DB workers with exponential service times, client timeouts, and retries with jittered exponential backoff. You can toggle the standard fixes (load shedding, request coalescing, async cache fill, deadline propagation, TTL jitter) and watch the queueing math update live.
 
 Each walkthrough caption is backed by a test that runs the scenario across five seeds. For example: a flush with no fixes stays stuck, a 5-second brownout becomes a permanent outage, shedding recovers about 8 s after a flush even with retries, and deadline propagation pins queue wait near T.
 
+### Run it locally
+
+You need Node 20 or newer.
+
 ```bash
 cd stampede
 npm ci
+npm run dev       # open http://localhost:8000
+```
+
+`npm run dev` serves the page with esbuild and rebuilds `src/` on every reload, so edit and refresh. Restart it after editing `index.html`. Add `#flush`, `#brownout` or another chapter id to the URL to open straight into that scenario.
+
+```bash
 npm test          # vitest: engine primitives plus every walkthrough claim
 npm run typecheck
-npm run build     # bundles dist/index.html and dist/app.js
-npm run dev       # http://localhost:8000 with rebuild on save
+npm run build     # writes a static dist/index.html and dist/app.js you can open or host anywhere
 ```
 
 - `src/engine.ts`: the simulation. Pure, seeded and deterministic, with no DOM.
