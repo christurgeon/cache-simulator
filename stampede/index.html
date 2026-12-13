@@ -61,7 +61,7 @@ h1{font-size:clamp(36px,5.4vw,64px);font-weight:800;letter-spacing:-.045em}
 @media(max-width:900px){.stage .wrap{grid-template-columns:minmax(0,1fr)}}
 .panel{background:var(--pn);border:1px solid var(--ln);border-radius:20px}
 .viz{padding:14px;display:flex;flex-direction:column;gap:14px;background-image:radial-gradient(#ffffff0f 1px,transparent 1px);background-size:18px 18px}
-#dg{width:100%;height:clamp(340px,38vw,480px);display:block}
+#dg{width:100%;height:clamp(360px,44vw,640px);display:block}
 @media(max-width:640px){#dg{height:460px}}
 .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .bar .sp{flex:1}
@@ -75,7 +75,8 @@ input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;ba
 input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--ink) var(--p),#2a2a2a var(--p))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--ink);border:4px solid #000;box-shadow:0 0 0 1px var(--ink);margin-top:-7px}
 input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--ink);border:4px solid #000;box-shadow:0 0 0 1px var(--ink)}
-#toggles{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:6px}
+#toggles{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+@media(max-width:900px) and (min-width:560px){#toggles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:start;cursor:pointer;padding:10px 12px;border-radius:14px;border:1px solid var(--ln);background:#000;transition:border-color .15s}
 .tg:hover{border-color:var(--ln2)}
 .tg:has(input:checked){border-color:var(--ink)}
@@ -96,12 +97,12 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 <button class="btn" id="bSpeed">1×</button>
 <button class="btn" id="bReset">Reset</button>
 </div>
-<div class="fxh">Fixes</div>
-<div id="toggles"></div>
 </div>
 <div class="panel ctl">
 <h3>System</h3>
 <div id="sliders" style="display:flex;flex-direction:column;gap:14px"></div>
+<h3 style="margin-top:6px">Fixes</h3>
+<div id="toggles"></div>
 </div>
 </div></section>
 
