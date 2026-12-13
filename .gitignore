@@ -1,0 +1,5 @@
+eviction/cachesim
+node_modules/
+stampede/dist/
+*.o
+.DS_Store

@@ -1,0 +1,16 @@
+Cache size: 256
+Cache associativity: 1
+Cache sets: 256
+Cache algorithm: Belady
+2 (miss)
+2 (hit)
+2 (hit)
+2 (hit)
+2 (hit)
+2 (hit)
+2 (hit)
+2 (hit)
+Cache accesses: 8
+Cache hits: 7
+Cache misses: 1
+Overall hit rate: 0.875000

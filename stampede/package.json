@@ -1,0 +1,19 @@
+{
+  "name": "stampede",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/web/main.ts --bundle --minify --format=iife --target=es2020 --outfile=dist/app.js && cp index.html dist/index.html",
+    "dev": "mkdir -p dist && cp index.html dist/index.html && esbuild src/web/main.ts --bundle --format=iife --outfile=dist/app.js --servedir=dist",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

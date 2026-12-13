@@ -1,22 +1,52 @@
-# Cache-Simulator
-This program is written in C and it simulates Bélády and Least Recently Used cache replacement methods. It reads in a series of non-zero memory addresses from a .dat file and a command line argument telling it which cache method to use. It also takes command line arguments to determine whether to construct a direct-mapped, 2-way, or 4-way set associative cache. As memory addresses are read in it determines whether there is a hit or miss in the cache construct. It outputs the total amount of hits and misses. Note that the default cache size is 256.
+# cache-simulator
 
-For an interactive LRU diagram and an overview of cache eviction policies, read [Software Engineering Interview Concepts](https://christurgeon.com/blog/software-engineering-interview-concepts#caching-strategies-and-eviction).
+Two simulations of how caches behave: one for what to evict, one for what happens when the cache disappears.
 
-## Command Line Arguments
-```./a.out ASSOCIATIVITY CACHE_STYLE INPUT_FILE```
+| | What it asks | Language |
+| --- | --- | --- |
+| [`stampede/`](stampede) | If you flush the cache in front of a database, does it ever come back? | TypeScript, runs in the browser |
+| [`eviction/`](eviction) | How close does LRU get to Bélády's optimal replacement policy? | C |
 
-## Argument Meanings
-* ```ASSOCIATIVITY```: Enter ```1``` for direct-mapped, enter ```2``` for 2-way, or enter ```4``` for 4-way.  
-* ```CACHE_STYLE```: Enter ```LRU``` for Least Recently Used or enter ```B``` for Bélády's.
-* ```INPUT_FILE```: Create your own or use a provided ```.dat``` file of integer memory addresses.
+## stampede: the load-bearing cache
 
-## Output
-As memory addresses are read in, the program will print them and tell the user whether there was a hit or miss. Once all of the input is read in, it outputs the total amount of hits and misses as well as the cache accesses and the overall hit rate.
+**[Open the interactive version →](https://christurgeon.github.io/cache-simulator/)**
 
-## Sample Output
+The database can serve a fifth of read traffic and the cache serves the rest. Flush the cache, or slow the database down for five seconds, and the system can get stuck in a *metastable failure*. The DB queue grows past `μ·T`, every answer arrives after its caller has timed out, late answers never refill the cache, and the overload outlives whatever triggered it.
+
+The page is a discrete-event simulation: Poisson arrivals, Zipf(1.0) reads over 10,000 keys, 16 DB workers with exponential service times, client timeouts, and retries with jittered exponential backoff. You can toggle the standard fixes (load shedding, request coalescing, async cache fill, deadline propagation, TTL jitter) and watch the queueing math update live.
+
+Each walkthrough caption is backed by a test that runs the scenario across five seeds. For example: a flush with no fixes stays stuck, a 5-second brownout becomes a permanent outage, shedding recovers about 8 s after a flush even with retries, and deadline propagation pins queue wait near T.
+
+```bash
+cd stampede
+npm ci
+npm test          # vitest: engine primitives plus every walkthrough claim
+npm run typecheck
+npm run build     # bundles dist/index.html and dist/app.js
+npm run dev       # http://localhost:8000 with rebuild on save
 ```
-bash$ ./a.out 2 LRU ex1.dat
+
+- `src/engine.ts`: the simulation. Pure, seeded and deterministic, with no DOM.
+- `src/scenarios.ts`: walkthrough chapters and their captions.
+- `src/web/main.ts`: canvas diagram, charts and controls.
+- `test/engine.test.ts`: the claims.
+
+## eviction: LRU vs. Bélády
+
+A set-associative cache simulator I first wrote in 2019 for a computer architecture course, since rewritten. It replays a trace of addresses through an N-way cache and reports hits and misses under LRU or Bélády's clairvoyant policy, which evicts the line whose next use is furthest in the future and is the upper bound any real policy can reach.
+
+```bash
+cd eviction
+make
+./cachesim 2 LRU data/ex1.dat           # ASSOCIATIVITY POLICY INPUT_FILE [CACHE_SIZE]
+./cachesim 4 Belady data/ex2.dat 512    # B is accepted for Belady
+make test
+```
+
+Associativity can be any value that divides the cache size (default 256 lines). Bélády precomputes next-use indices in O(n log n). `make test` checks output byte-for-byte against golden files captured from the original implementation (the hit rate is still computed in single precision, as it was then), checks that bad input is rejected, and checks that Bélády never loses to LRU.
+
+```
+$ ./cachesim 2 LRU data/ex1.dat
 Cache size: 256
 Cache associativity: 2
 Cache sets: 128
@@ -36,3 +66,9 @@ Cache hits: 3
 Cache misses: 7
 Overall hit rate: 0.300000
 ```
+
+For an interactive LRU diagram and an overview of eviction policies, see [Software Engineering Interview Concepts](https://christurgeon.com/blog/software-engineering-interview-concepts#caching-strategies-and-eviction).
+
+## License
+
+MIT
