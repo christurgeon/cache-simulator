@@ -20,6 +20,10 @@ function window(sim: Simulation, from: number, to: number) {
     wait: recent(seen, "queueWaitMs", n),
     wastedShare: recent(seen, "wasted", n) / Math.max(1, recent(seen, "dbDone", n)),
     enqueued: recent(seen, "enqueued", n),
+    rho: recent(seen, "enqueued", n) / recent(seen, "mu", n),
+    timeouts: seen.reduce((a, e) => a + e.timeouts, 0),
+    maxWait: Math.max(0, ...seen.map((e) => e.maxQueueWaitMs)),
+    queueGrowth: n > 1 ? ((seen[n - 1]!.queue - seen[0]!.queue) * 1000) / (seen[n - 1]!.t - seen[0]!.t) : 0,
   };
 }
 
@@ -65,12 +69,13 @@ describe("primitives", () => {
 
 // Each test below backs a sentence in the walkthrough captions.
 describe.each(SEEDS)("claims (seed %i)", (seed) => {
-  it("steady state: healthy at ρ ≈ 0.6", () => {
-    const w = window(start(byId("steady"), seed), 5, 20);
+  it("steady state: ρ ≈ 0.65 and timeouts are vanishingly rare", () => {
+    const w = window(start(byId("steady"), seed), 10, 30);
     expect(w.hitRate).toBeGreaterThan(0.82);
-    expect(w.goodputShare).toBeGreaterThan(0.99);
-    expect(w.enqueued / 400).toBeGreaterThan(0.35);
-    expect(w.enqueued / 400).toBeLessThan(0.85);
+    expect(w.rho).toBeGreaterThan(0.5);
+    expect(w.rho).toBeLessThan(0.8);
+    // timeouts is a per-second rate sampled every 250 ms; under 0.01% of ~40k requests.
+    expect(w.timeouts / 4).toBeLessThan(4);
   });
 
   it("flush: stuck, then falls off a cliff one TTL later", () => {
@@ -80,25 +85,34 @@ describe.each(SEEDS)("claims (seed %i)", (seed) => {
     expect(during.hitRate).toBeLessThan(0.65);
     expect(during.wastedShare).toBeGreaterThan(0.95);
     expect(during.wait).toBeGreaterThan(500);
+    expect(during.rho).toBeGreaterThan(2.1);
+    expect(during.rho).toBeLessThan(3);
     const after = window(sim, 26, 35);
     expect(after.hitRate).toBeLessThan(0.05);
     expect(after.goodputShare).toBeLessThan(0.05);
+    expect(after.rho).toBeGreaterThan(4.5);
   });
 
   it("retries: amplify DB load and deepen the queue", () => {
     const base = window(start(byId("flush"), seed), 8, 15);
     const sim = start(byId("retries"), seed);
     const w = window(sim, 8, 15);
-    expect(w.enqueued).toBeGreaterThan(base.enqueued * 2);
-    expect(w.queue).toBeGreaterThan(base.queue * 2);
+    expect(w.rho).toBeGreaterThan(6.5);
+    expect(w.rho).toBeLessThan(8.5);
+    expect(w.queueGrowth).toBeGreaterThan(2200);
+    expect(w.queueGrowth).toBeGreaterThan(base.queueGrowth * 3);
     expect(derive(sim).amplification).toBeGreaterThan(1.5);
+    expect(window(sim, 27, 35).rho).toBeGreaterThan(13);
   });
 
-  it("shed load: recovers within ~15s even with retries", () => {
-    const w = window(start(byId("shed"), seed), 18, 25);
+  it("shed load: recovers ~8s after the flush, queue wait stays well under T", () => {
+    const sim = start(byId("shed"), seed);
+    const early = window(sim, 4, 10);
+    expect(early.maxWait).toBeLessThan(0.8 * 500);
+    const w = window(sim, 12, 20);
     expect(w.hitRate).toBeGreaterThan(0.82);
     expect(w.goodputShare).toBeGreaterThan(0.97);
-    expect(w.queue).toBeLessThan(10);
+    expect(w.queue).toBeLessThan(20);
   });
 
   it("coalescing alone: helps but does not recover", () => {
@@ -107,26 +121,43 @@ describe.each(SEEDS)("claims (seed %i)", (seed) => {
     expect(w.hitRate).toBeGreaterThan(flush.hitRate + 0.1);
     expect(w.hitRate).toBeLessThan(0.8);
     expect(w.wait).toBeGreaterThan(1000);
+    const sim = start(byId("coalesce"), seed);
+    window(sim, 0, 23);
+    expect(window(sim, 23.5, 27).hitRate).toBeLessThan(0.3);
   });
 
   it("async fill: climbs back, then the aftershock knocks it down", () => {
     const sim = start(byId("async"), seed);
-    const peak = window(sim, 16, 22);
-    expect(peak.hitRate).toBeGreaterThan(0.8);
-    const after = window(sim, 25, 30);
-    expect(after.hitRate).toBeLessThan(peak.hitRate - 0.1);
+    const peak = window(sim, 18, 22.5);
+    expect(peak.hitRate).toBeGreaterThan(0.83);
+    const after = window(sim, 23.5, 27);
+    expect(after.hitRate).toBeLessThan(0.6);
+    expect(window(sim, 30, 36).hitRate).toBeLessThan(0.8);
   });
 
   it("brownout: a 5s slowdown becomes a permanent outage", () => {
-    const w = window(start(byId("brownout"), seed), 30, 40);
+    const sim = start(byId("brownout"), seed);
+    window(sim, 0, 24);
+    expect(window(sim, 24, 26).hitRate).toBeLessThan(0.1);
+    const w = window(sim, 30, 40);
     expect(w.hitRate).toBeLessThan(0.1);
     expect(w.goodputShare).toBeLessThan(0.1);
   });
 
   it("brownout with shedding heals", () => {
-    const w = window(start(byId("brownout"), seed, { shed: true }), 30, 40);
+    const sim = start(byId("brownout"), seed, { shed: true });
+    expect(window(sim, 3, 10).maxWait).toBeLessThan(500);
+    const w = window(sim, 30, 40);
     expect(w.hitRate).toBeGreaterThan(0.8);
     expect(w.goodputShare).toBeGreaterThan(0.97);
+  });
+
+  it("lowering T mid-run times requests out promptly", () => {
+    const sim = start(byId("flush"), seed, { timeoutMs: 2000 });
+    window(sim, 0, 3.5);
+    sim.params.timeoutMs = 100;
+    const w = window(sim, 3.75, 4.5);
+    expect(w.timeouts).toBeGreaterThan(0);
   });
 
   it("deadline propagation pins queue wait near T", () => {

@@ -86,7 +86,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 </style>
 <section class="band stage"><div class="wrap">
 <div class="panel viz">
-<canvas id="dg" aria-label="Live diagram: clients send requests to an app, which reads a cache and falls through to a database with a queue"></canvas>
+<canvas id="dg" role="img" aria-label="Live diagram: clients send requests to an app, which reads a cache and falls through to a database with a queue"></canvas>
 <div class="bar">
 <button class="btn solid" id="eFlush">Flush cache</button>
 <button class="btn" id="eBrown">DB brownout 5 s</button>
@@ -130,9 +130,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 </style>
 <section class="band charts" style="padding-top:0"><div class="wrap">
 <div class="grid">
-<div class="panel ch"><h3>Requests per second</h3><div class="lg"><span><i style="background:#5c5c5c"></i>offered, incl. retries</span><span><i style="background:#fafafa"></i>goodput</span><span><i style="background:#ff453a"></i>DB answers nobody used</span></div><canvas id="c1"></canvas></div>
-<div class="panel ch"><h3>Cache hit rate</h3><div class="lg"><span><i style="background:#fafafa"></i>hit rate h</span><span style="color:#8f8f8f"><i class="d"></i>needed h* = 1 − μ/λA</span></div><canvas id="c2"></canvas></div>
-<div class="panel ch"><h3>DB queue wait</h3><div class="lg"><span><i style="background:#fafafa"></i>wait at dequeue</span><span style="color:#ff453a"><i class="d"></i>client timeout T</span></div><canvas id="c3"></canvas></div>
+<div class="panel ch"><h3>Requests per second</h3><div class="lg"><span><i style="background:#5c5c5c"></i>offered, incl. retries</span><span><i style="background:#fafafa"></i>goodput</span><span><i style="background:#ff453a"></i>DB answers nobody used</span></div><canvas id="c1" role="img" aria-label="Requests per second over the last minute"></canvas></div>
+<div class="panel ch"><h3>Cache hit rate</h3><div class="lg"><span><i style="background:#fafafa"></i>hit rate h</span><span style="color:#8f8f8f"><i class="d"></i>needed h* = 1 − μ/λA</span></div><canvas id="c2" role="img" aria-label="Cache hit rate over the last minute against the hit rate the database needs"></canvas></div>
+<div class="panel ch"><h3>DB queue wait</h3><div class="lg"><span><i style="background:#fafafa"></i>wait at dequeue</span><span style="color:#ff453a"><i class="d"></i>client timeout T</span></div><canvas id="c3" role="img" aria-label="Database queue wait over the last minute against the client timeout"></canvas></div>
 </div>
 </div></section>
 
@@ -157,13 +157,13 @@ footer a{color:var(--mu)}
 <div><h2>Why it gets stuck</h2>
 <ol>
 <li><p><strong>Everything falls through.</strong> DB load is <code>λ_db = λ·(1−h)·A</code>, where A is retry amplification. At h = 0, that's 2,000/s against μ = 400/s, so ρ = 5.</p></li>
-<li><p><strong>The queue outgrows the deadline.</strong> Q grows at <code>λ_db − μ</code> = 1,600/s, and a new query waits <code>W = Q/μ</code>. Once <code>Q &gt; μ·T</code> (200 queries, about 0.13 s after the flush), every answer lands after its caller has timed out.</p></li>
+<li><p><strong>The queue outgrows the deadline.</strong> Q grows at <code>λ_db − μ</code>, and a new query waits <code>W = Q/μ</code>. Once <code>Q &gt; μ·T</code> (200 queries here, reached in well under a second), every answer lands after its caller has timed out.</p></li>
 <li><p><strong>Late answers don't refill anything.</strong> The cache is written on the success path, so a discarded answer leaves h where it was. The DB runs at 100% doing useless work, and the overload outlives its trigger. This is a <strong>metastable failure</strong>.</p></li>
 <li><p><strong>The cliff, one TTL later.</strong> The hottest ~100 keys refill in the first ~200 ms, before the queue passes μ·T. Under Zipf traffic they carry about half of all reads, so things look half-alive until those keys expire together.</p></li>
 </ol></div>
 <div><h2>What each fix changes</h2>
 <div class="fx">
-<div><span>Shed load.</span> Caps <code>Q ≤ μ·T/2</code>, so <code>W ≤ T/2</code>. Rejected calls fail fast, but every accepted query beats its deadline and refills a key. This one breaks the loop.</div>
+<div><span>Shed load.</span> Caps <code>Q ≤ μ·T/2</code>, so queue wait stays around T/2, using the current μ, including during a brownout. Rejected calls fail fast, but accepted queries beat their deadline and refill keys. This one breaks the loop.</div>
 <div><span>Coalesce misses.</span> Cuts λ_db from requests to distinct missing keys. Hot keys always have a live waiter, so they refill. The long tail still clogs the queue, so on its own it plateaus.</div>
 <div><span>Async fill.</span> Decouples the cache write from the caller's deadline. It climbs back slowly through a backlog of duplicate queries, and the aftershock one TTL later can knock it back down.</div>
 <div><span>Deadline propagation.</span> Stops the DB paying for dead callers. With a FIFO queue, though, W gets pinned at about T, so answers still arrive just too late.</div>
@@ -171,7 +171,7 @@ footer a{color:var(--mu)}
 <div><span>TTL jitter.</span> Spreads expiry times so keys refilled together don't all expire together.</div>
 </div></div>
 </div></section>
-<footer class="band"><div class="wrap">Discrete-event simulation running in your browser: Zipf(1.0) reads over 10,000 keys, 16 DB workers with exponential service times, Poisson arrivals, 250 ms buckets. Every claim above is checked by a test in <a href="https://github.com/christurgeon/cache-simulator">christurgeon/cache-simulator</a>.</div></footer>
+<footer class="band"><div class="wrap">Discrete-event simulation running in your browser: Zipf(1.0) reads over 10,000 keys, 16 DB workers with exponential service times, Poisson arrivals, 250 ms buckets. Each walkthrough caption is checked by a test in <a href="https://github.com/christurgeon/cache-simulator">christurgeon/cache-simulator</a>.</div></footer>
 <script src="app.js"></script>
 </body>
 </html>

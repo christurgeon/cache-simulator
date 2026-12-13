@@ -77,11 +77,22 @@ function boot(next: Simulation): void {
 
 const capHtml = (s: Scenario) => esc(s.caption).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 $("#chips").innerHTML = SCENARIOS.map((c, i) => `<button class="btn" data-i="${i}">${c.name}</button>`).join("");
+const FREE_CAPTION = "Free play. Pick a chapter to replay a scripted failure.";
+function markChapter(i: number): void {
+  document.querySelectorAll("#chips .btn").forEach((b, j) => {
+    b.classList.toggle("on", j === i);
+    b.setAttribute("aria-pressed", String(j === i));
+  });
+  if (i < 0) {
+    $("#cap").textContent = FREE_CAPTION;
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  }
+}
 function chapter(i: number): void {
   const sc = SCENARIOS[i]!;
   boot(start(sc, (Math.random() * 2 ** 31) | 0));
   $("#cap").innerHTML = capHtml(sc);
-  document.querySelectorAll("#chips .btn").forEach((b, j) => b.classList.toggle("on", j === i));
+  markChapter(i);
   paused = false;
   $("#bPause").textContent = "Pause";
   if (location.hash.slice(1) !== sc.id) history.replaceState(null, "", "#" + sc.id);
@@ -102,7 +113,10 @@ $("#bSpeed").onclick = () => {
   speed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
   $("#bSpeed").textContent = speed + "×";
 };
-$("#bReset").onclick = () => boot(new Simulation({ ...sim.params }, (Math.random() * 2 ** 31) | 0));
+$("#bReset").onclick = () => {
+  boot(new Simulation({ ...sim.params }, (Math.random() * 2 ** 31) | 0));
+  markChapter(-1);
+};
 
 // ---- diagram ----
 const dg = $<HTMLCanvasElement>("#dg");
@@ -138,8 +152,9 @@ const PATH: Record<Particle["p"], [Node, Node, string]> = {
   shed: ["a", "c", C.dim],
   look: ["a", "k", C.ink],
 };
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function spawn(t: SpawnKind): void {
-  if (Math.random() > Math.min(1, 90 / sim.params.lambda) || parts.length > 900) return;
+  if (reducedMotion.matches || Math.random() > Math.min(1, 90 / sim.params.lambda) || parts.length > 900) return;
   parts.push({ p: t, t: 0, d: 0.75 + Math.random() * 0.3, o: (Math.random() - 0.5) * 14 });
   if (t === "hit") parts.push({ p: "look", t: -0.5, d: 0.6, o: (Math.random() - 0.5) * 10 });
 }
@@ -253,7 +268,11 @@ function drawDg(dt: number): void {
   const e = last;
   const p = sim.params;
   box(g.c, g, "Clients", [[`λ ${fmt(p.lambda * (sim.inSpike ? 2 : 1))}/s`], [`amp ×${m.amplification.toFixed(2)}`, m.amplification > 1.1 ? C.ink : undefined]]);
-  box(g.a, g, "App", [[`p99 ${ms(e?.p99Ms ?? 0)}`, (e?.p99Ms ?? 0) > p.timeoutMs * 0.8 ? C.red : undefined], [`T   ${ms(p.timeoutMs)}`]]);
+  const fail = e?.failRate ?? 0;
+  box(g.a, g, "App", [
+    [`p99  ${ms(e?.p99Ms ?? 0)}`, (e?.p99Ms ?? 0) > p.timeoutMs * 0.8 ? C.red : undefined],
+    [`fail ${(fail * 100).toFixed(0)}%`, fail > 0.01 ? C.red : undefined],
+  ]);
   const h = e?.hitRate ?? 1;
   const hs = m.neededHitRate;
   const kb = box(g.k, g, "Cache", [[`hit ${(h * 100).toFixed(0)}%`, h < hs ? C.red : C.ink]]);
@@ -321,8 +340,10 @@ function chart(id: string, series: Series[], o: { max?: number; f: (v: number) =
   const w = c.clientWidth;
   const h = c.clientHeight;
   if (!w) return;
-  c.width = w * d;
-  c.height = h * d;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) {
+    c.width = Math.round(w * d);
+    c.height = Math.round(h * d);
+  }
   const x = c.getContext("2d")!;
   x.setTransform(d, 0, 0, d, 0, 0);
   const L = 54, R = 8, T = 8, B = 22, pw = w - L - R, ph = h - T - B, n = 240;
@@ -382,7 +403,7 @@ function drawCharts(): void {
     ],
     { max: 100, f: (v) => fmt(v) + "%" },
   );
-  const wm = Math.max(T * 2, Math.min(T * 10, ...h.map((e) => e.queueWaitMs)));
+  const wm = Math.max(T * 2, Math.min(T * 10, Math.max(0, ...h.map((e) => e.queueWaitMs)) * 1.1));
   chart("#c3", [{ v: h.map(() => T), c: C.red, dash: [4, 4], w: 1 }, { v: h.map((e) => e.queueWaitMs), c: C.ink, fill: true }], { max: wm, f: ms });
 }
 
@@ -435,9 +456,13 @@ function loop(t: number): void {
   requestAnimationFrame(loop);
 }
 
-const fromHash = SCENARIOS.findIndex((s) => s.id === location.hash.slice(1));
-if (fromHash >= 0) chapter(fromHash);
+const fromHash = () => SCENARIOS.findIndex((s) => s.id === location.hash.slice(1));
+if (fromHash() >= 0) chapter(fromHash());
 else boot(new Simulation({ ...DEFAULTS } satisfies Params));
+addEventListener("hashchange", () => {
+  const i = fromHash();
+  if (i >= 0) chapter(i);
+});
 requestAnimationFrame(loop);
 const roCh = new ResizeObserver(() => {
   if (last) drawCharts();

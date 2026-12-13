@@ -15,7 +15,7 @@ The database can serve a fifth of read traffic and the cache serves the rest. Fl
 
 The page is a discrete-event simulation: Poisson arrivals, Zipf(1.0) reads over 10,000 keys, 16 DB workers with exponential service times, client timeouts, and retries with jittered exponential backoff. You can toggle the standard fixes (load shedding, request coalescing, async cache fill, deadline propagation, TTL jitter) and watch the queueing math update live.
 
-Every sentence the walkthrough claims is backed by a test that runs the scenario across five seeds. For example: a flush with no fixes stays stuck, a 5-second brownout becomes a permanent outage, shedding recovers within ~15 s even with retries, and deadline propagation pins queue wait near T.
+Each walkthrough caption is backed by a test that runs the scenario across five seeds. For example: a flush with no fixes stays stuck, a 5-second brownout becomes a permanent outage, shedding recovers about 8 s after a flush even with retries, and deadline propagation pins queue wait near T.
 
 ```bash
 cd stampede
@@ -43,7 +43,7 @@ make
 make test
 ```
 
-Associativity can be any value that divides the cache size (default 256 lines). Bélády precomputes next-use indices in O(n log n). `make test` checks output byte-for-byte against golden files captured from the original implementation, checks that bad input is rejected, and checks that Bélády never loses to LRU.
+Associativity can be any value that divides the cache size (default 256 lines). Bélády precomputes next-use indices in O(n log n). `make test` checks output byte-for-byte against golden files captured from the original implementation (the hit rate is still computed in single precision, as it was then), checks that bad input is rejected, and checks that Bélády never loses to LRU.
 
 ```
 $ ./cachesim 2 LRU data/ex1.dat

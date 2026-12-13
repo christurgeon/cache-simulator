@@ -54,9 +54,13 @@ static long parse_positive(const char *s, const char *what) {
 static trace_t read_trace(FILE *f) {
     trace_t t = {NULL, 0};
     size_t cap = 0;
-    long v;
-    int rc;
-    while ((rc = fscanf(f, "%ld", &v)) == 1) {
+    char tok[64];
+    while (fscanf(f, "%63s", tok) == 1) {
+        char *end;
+        errno = 0;
+        long v = strtol(tok, &end, 10);
+        if (*end != '\0' || end == tok) die("input file contains a non-integer token");
+        if (errno == ERANGE || strlen(tok) == sizeof tok - 1) die("address out of range");
         if (v < 0) die("addresses must be non-negative");
         if (t.len == cap) {
             cap = cap ? cap * 2 : 1024;
@@ -66,7 +70,7 @@ static trace_t read_trace(FILE *f) {
         }
         t.data[t.len++] = v;
     }
-    if (rc != EOF) die("input file contains a non-integer token");
+    if (ferror(f)) die("failed to read input file");
     return t;
 }
 
@@ -141,14 +145,14 @@ int main(int argc, char *argv[]) {
     fclose(f);
 
     long sets = size / ways;
+    line_t *lines = calloc((size_t)size, sizeof *lines);
+    if (!lines) die("out of memory");
+    long *next = policy == POLICY_BELADY ? next_use_table(&trace) : NULL;
+
     printf("Cache size: %ld\n", size);
     printf("Cache associativity: %ld\n", ways);
     printf("Cache sets: %ld\n", sets);
     printf("Cache algorithm: %s\n", policy == POLICY_LRU ? "LRU" : "Belady");
-
-    line_t *lines = calloc((size_t)size, sizeof *lines);
-    if (!lines) die("out of memory");
-    long *next = policy == POLICY_BELADY ? next_use_table(&trace) : NULL;
 
     size_t hits = 0;
     for (size_t i = 0; i < trace.len; i++) {
@@ -178,7 +182,9 @@ int main(int argc, char *argv[]) {
     printf("Cache accesses: %zu\n", trace.len);
     printf("Cache hits: %zu\n", hits);
     printf("Cache misses: %zu\n", misses);
-    printf("Overall hit rate: %f\n", trace.len ? (double)hits / (double)trace.len : 0.0);
+    /* Single precision, as in the original, so output matches it exactly. */
+    float rate = trace.len ? (float)hits / (float)trace.len : 0.0f;
+    printf("Overall hit rate: %f\n", (double)rate);
 
     free(next);
     free(lines);

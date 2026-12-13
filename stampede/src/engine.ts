@@ -68,9 +68,13 @@ export interface Sample {
   hitRate: number;
   queue: number;
   /** Mean time spent queued by queries that started this bucket. */
+  maxQueueWaitMs: number;
+  /** Share of logical-or-retry requests that failed (timed out or were shed). */
+  failRate: number;
   queueWaitMs: number;
   /** Effective DB capacity (lower during a brownout). */
   mu: number;
+  /** p99 latency over the last second; a timed-out request counts at its timeout. */
   p99Ms: number;
 }
 
@@ -199,6 +203,7 @@ interface Counters {
   dropped: number;
   waitSum: number;
   waitN: number;
+  waitMax: number;
   latencies: number[];
 }
 
@@ -216,6 +221,7 @@ const counters = (): Counters => ({
   dropped: 0,
   waitSum: 0,
   waitN: 0,
+  waitMax: 0,
   latencies: [],
 });
 
@@ -231,7 +237,7 @@ export class Simulation {
   private readonly expiry = new Float64Array(KEYS);
   private readonly inflight = new Map<number, Job>();
   private readonly dbQueue = new Fifo<Job>();
-  private readonly deadlines = new Fifo<Req>();
+  private readonly deadlines = new MinHeap<Req>();
   private readonly completions = new MinHeap<Job>();
   private readonly retryQueue = new MinHeap<{ key: number; attempt: number }>();
   private brownoutFrom = -1;
@@ -255,7 +261,7 @@ export class Simulation {
 
   /** Queue length at which shedding starts: wait ≈ T/2. */
   get shedThreshold(): number {
-    return Math.max(4, Math.floor((this.params.mu * this.params.timeoutMs) / 2000));
+    return Math.max(4, Math.floor((this.effectiveMu * this.params.timeoutMs) / 2000));
   }
 
   get effectiveMu(): number {
@@ -332,11 +338,12 @@ export class Simulation {
       if (this.inflight.get(job.key) === job) this.inflight.delete(job.key);
     }
 
-    while (this.deadlines.length && this.deadlines.peek()!.deadline <= now) {
-      const r = this.deadlines.shift();
+    while (this.deadlines.peek() <= now) {
+      const r = this.deadlines.pop();
       if (r.state === 0) {
         r.state = 2;
         c.timeouts++;
+        c.latencies.push(now - r.t0);
         this.onSpawn("timeout");
         this.retry(r);
       }
@@ -351,6 +358,7 @@ export class Simulation {
         continue;
       }
       c.waitSum += now - job.enqueuedAt;
+      c.waitMax = Math.max(c.waitMax, now - job.enqueuedAt);
       c.waitN++;
       this.busy++;
       this.completions.push(now - Math.log(1 - this.rand()) * meanServiceMs, job);
@@ -382,7 +390,7 @@ export class Simulation {
       const job = this.inflight.get(key);
       if (job) {
         job.waiters.push(req);
-        this.deadlines.push(req);
+        this.deadlines.push(req.deadline, req);
         return;
       }
     }
@@ -397,7 +405,7 @@ export class Simulation {
     this.dbQueue.push(job);
     c.enqueued++;
     if (p.coalesce) this.inflight.set(key, job);
-    this.deadlines.push(req);
+    this.deadlines.push(req.deadline, req);
     this.onSpawn("enqueue");
   }
 
@@ -444,6 +452,8 @@ export class Simulation {
       hitRate: c.lookups ? c.hits / c.lookups : 1,
       queue: this.dbQueue.length,
       queueWaitMs: c.waitN ? c.waitSum / c.waitN : head ? this.now - head.enqueuedAt : 0,
+      maxQueueWaitMs: c.waitMax,
+      failRate: c.offered ? (c.timeouts + c.shed) / c.offered : 0,
       mu: this.effectiveMu,
       p99Ms: lat.length ? lat[Math.floor(lat.length * 0.99)]! : 0,
     };

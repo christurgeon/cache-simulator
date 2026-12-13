@@ -16,7 +16,7 @@ export const SCENARIOS: readonly Scenario[] = [
     name: "Steady state",
     params: {},
     caption:
-      "The cache absorbs about 90% of reads, so the DB sees roughly **250/s against 400/s** of capacity (ρ ≈ 0.6). Every request beats its deadline.",
+      "The cache absorbs about 87% of reads, so the DB sees roughly **260/s against 400/s** of capacity (ρ ≈ 0.65). Timeouts are vanishingly rare.",
   },
   {
     id: "flush",
@@ -24,7 +24,7 @@ export const SCENARIOS: readonly Scenario[] = [
     params: {},
     flushAtMs: 3000,
     caption:
-      "Everything falls through and ρ jumps to about 5. Hit rate holds near 50% only because the hottest keys refilled in the first ~200 ms. Everything else completes after its caller left, so it **never refills**. Watch for the cliff one TTL after the flush.",
+      "The hottest keys refill in the first ~200 ms, before the queue passes μ·T, so h holds near 50% and the DB runs at **ρ ≈ 2.5**. Every other answer arrives after its caller has left, so it never refills. One TTL after the flush those hot keys expire together: h drops to zero and ρ to 5.",
   },
   {
     id: "retries",
@@ -32,7 +32,7 @@ export const SCENARIOS: readonly Scenario[] = [
     params: { retries: 2 },
     flushAtMs: 3000,
     caption:
-      "Two retries push offered DB load to about **3,000/s on a 400/s database**. The queue grows by tens of thousands a minute. Same trigger, deeper hole.",
+      "Two retries push the DB to **ρ ≈ 7.5**, and the queue grows by about 2,600/s, four times faster than without retries. After the cliff, ρ passes 15. Same trigger, much deeper hole.",
   },
   {
     id: "shed",
@@ -40,7 +40,7 @@ export const SCENARIOS: readonly Scenario[] = [
     params: { shed: true, retries: 2 },
     flushAtMs: 3000,
     caption:
-      "The queue is capped at μ·T/2, so wait stays under T/2. Rejected calls fail fast, and **every accepted query refills a key**. Hit rate is back within about 10 s, even with retries on.",
+      "The queue is capped at μ·T/2, so no query waits anywhere near T. Rejected calls fail fast, and **every accepted query refills a key**. Hit rate is back about 8 s after the flush, even with retries on.",
   },
   {
     id: "coalesce",
@@ -48,7 +48,7 @@ export const SCENARIOS: readonly Scenario[] = [
     params: { coalesce: true },
     flushAtMs: 3000,
     caption:
-      "One fetch per key cuts DB load to **distinct missing keys**. Hot keys recover, but the long tail keeps the queue seconds deep. It stalls around 65%, then dips one TTL later when the early-filled keys expire together.",
+      "One fetch per key cuts DB load to **distinct missing keys**. Hot keys recover, but the long tail keeps the queue seconds deep, so h stalls around 65%. One TTL later the early-filled keys expire together and h dips below 20%.",
   },
   {
     id: "async",
@@ -56,7 +56,7 @@ export const SCENARIOS: readonly Scenario[] = [
     params: { asyncFill: true },
     flushAtMs: 3000,
     caption:
-      "Late answers still write the cache, so h climbs as the DB chews through a **backlog of duplicate queries**. Then keys refilled together expire together one TTL later, and the backlog swallows the wave. Fragile.",
+      "Late answers still write the cache, so h climbs to almost 90% as the DB works through a **backlog of duplicate queries**. Then keys refilled together expire together one TTL later, h falls to about 40%, and the recovery stalls. Fragile.",
   },
   {
     id: "brownout",
@@ -64,7 +64,7 @@ export const SCENARIOS: readonly Scenario[] = [
     params: {},
     brownoutAtMs: 3000,
     caption:
-      "No flush: the DB just slows to μ/4 for 5 s. The queue passes μ·T, expiring keys can't refill, and h decays to zero over one TTL. **A 5-second slowdown becomes a permanent outage.** Turn on Shed load and replay it.",
+      "No flush: the DB just slows to μ/4 for 5 s. The queue passes μ·T, expiring keys can't refill, and h decays to zero within about 20 s. **A 5-second slowdown becomes a permanent outage.** Turn on Shed load and replay it.",
   },
 ];
 
